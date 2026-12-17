@@ -16,6 +16,8 @@ namespace Chatbot
             btnIptal.Click += (s, e) => iptalKaynagi?.Cancel();
             btnTemizle.Click += BtnTemizle_Click;
             txtMesaj.KeyDown += TxtMesaj_KeyDown;
+            btnModelleriYenile.Click += async (s, e) => await ModelleriYenileAsync(sessiz: false);
+            Shown += async (s, e) => await ModelleriYenileAsync(sessiz: true);
             FormClosing += (s, e) => iptalKaynagi?.Cancel();
 
             BotMesajiEkle("Merhaba! Ben ders asistaný botuyum. Sorunu yaz ve Enter'a bas. (Shift+Enter: yeni satýr)");
@@ -84,6 +86,46 @@ namespace Chatbot
                 }
             }
         }
+
+        // Sunucudaki yüklü modelleri listeler (isteðe baðlý geliþtirme: model seçimi)
+        private async Task ModelleriYenileAsync(bool sessiz)
+        {
+            if (iptalKaynagi != null) return;
+
+            servis.SunucuAdresi = txtSunucu.Text;
+            string secili = cmbModel.Text;
+            btnModelleriYenile.Enabled = false;
+            DurumYaz("Modeller alýnýyor...");
+
+            try
+            {
+                var modeller = await servis.ModelleriGetirAsync();
+                if (IsDisposed) return;
+
+                cmbModel.Items.Clear();
+                cmbModel.Items.AddRange(modeller.ToArray());
+
+                if (modeller.Count == 0)
+                {
+                    DurumYaz("Sunucuda yüklü model yok. Mac'te 'ollama pull gemma3:4b' çalýþtýrýn.");
+                    return;
+                }
+
+                cmbModel.Text = modeller.Contains(secili) ? secili : modeller[0];
+                DurumYaz($"Baðlantý baþarýlý · {modeller.Count} model bulundu");
+            }
+            catch (ChatHatasi ex)
+            {
+                DurumYaz("Hata: " + ex.Message);
+                if (!sessiz)
+                    MessageBox.Show(ex.Message, "Chatbot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                if (!IsDisposed) btnModelleriYenile.Enabled = true;
+            }
+        }
+
         private void BtnTemizle_Click(object? sender, EventArgs e)
         {
             var onay = MessageBox.Show("Konuþma geçmiþi silinsin mi? Bot önceki mesajlarý unutacak.",
