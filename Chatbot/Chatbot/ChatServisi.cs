@@ -55,6 +55,31 @@ namespace Chatbot
             gecmis.Clear();
             gecmis.AddRange(mesajlar.Where(m => m.Rol is "user" or "assistant"));
         }
+        // Sunucuda yüklü modellerin adlarını getirir (GET /api/tags)
+        public async Task<List<string>> ModelleriGetirAsync(CancellationToken iptal = default)
+        {
+            // Model listesi hızlı gelmeli: 10 saniyede cevap yoksa vazgeçilir
+            using var zamanAsimi = CancellationTokenSource.CreateLinkedTokenSource(iptal);
+            zamanAsimi.CancelAfter(TimeSpan.FromSeconds(10));
+
+            try
+            {
+                var veri = await Http.GetFromJsonAsync<ModelListesi>(AdresOlustur("api/tags"), zamanAsimi.Token);
+                return veri?.Modeller.Select(m => m.Ad).OrderBy(ad => ad).ToList() ?? new List<string>();
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new ChatHatasi("Ollama sunucusuna ulaşılamadı. Ollama'nın açık ve ağa açık olduğunu, adresin doğru olduğunu kontrol edin.", ex);
+            }
+            catch (OperationCanceledException ex) when (!iptal.IsCancellationRequested)
+            {
+                throw new ChatHatasi("Model listesi alınamadı (zaman aşımı).", ex);
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException)
+            {
+                throw new ChatHatasi("Sunucudan beklenmeyen bir cevap geldi.", ex);
+            }
+        }
         private async Task<string> CevapAlAsync(CancellationToken iptal)
         {
             var istek = new OllamaIstek { Model = Model, Mesajlar = IstekMesajlariniHazirla() };
