@@ -58,7 +58,7 @@ namespace Chatbot
             try
             {
                 string yanit = await servis.GonderAsync(metin, iptalKaynagi.Token);
-                BotMesajiEkle(yanit);
+                BotMesajiEkle(MetinDuzenleyici.MarkdownTemizle(yanit));
                 DurumYaz($"Cevap {sure.Elapsed.TotalSeconds:F1} sn'de geldi · Geçmiþte {servis.Gecmis.Count} mesaj var");
             }
             catch (ChatHatasi ex)
