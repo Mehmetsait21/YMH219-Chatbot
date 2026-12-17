@@ -18,6 +18,9 @@ namespace Chatbot
             txtMesaj.KeyDown += TxtMesaj_KeyDown;
             btnModelleriYenile.Click += async (s, e) => await ModelleriYenileAsync(sessiz: false);
             Shown += async (s, e) => await ModelleriYenileAsync(sessiz: true);
+            btnKaydet.Click += BtnKaydet_Click;
+            btnYukle.Click += BtnYukle_Click;
+
             FormClosing += (s, e) => iptalKaynagi?.Cancel();
 
             BotMesajiEkle("Merhaba! Ben ders asistaný botuyum. Sorunu yaz ve Enter'a bas. (Shift+Enter: yeni satýr)");
@@ -136,6 +139,67 @@ namespace Chatbot
             rtbSohbet.Clear();
             DurumYaz("Geçmiþ temizlendi, yeni sohbet baþladý.");
         }
+        // Ýsteðe baðlý geliþtirme: sohbeti JSON dosyasýna kaydetme
+        private void BtnKaydet_Click(object? sender, EventArgs e)
+        {
+            if (servis.Gecmis.Count == 0)
+            {
+                DurumYaz("Kaydedilecek sohbet yok.");
+                return;
+            }
+
+            using var dialog = new SaveFileDialog
+            {
+                Filter = "Sohbet dosyasý (*.json)|*.json",
+                FileName = $"sohbet_{DateTime.Now:yyyyMMdd_HHmm}.json"
+            };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            try
+            {
+                SohbetDosyasi.Kaydet(dialog.FileName, new SohbetKaydi
+                {
+                    Model = cmbModel.Text,
+                    SistemTalimati = txtSistem.Text,
+                    KayitZamani = DateTime.Now,
+                    Mesajlar = servis.Gecmis.ToList()
+                });
+                DurumYaz($"Sohbet kaydedildi: {Path.GetFileName(dialog.FileName)}");
+            }
+            catch (ChatHatasi ex)
+            {
+                MessageBox.Show(ex.Message, "Chatbot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        // Ýsteðe baðlý geliþtirme: kayýtlý sohbeti dosyadan okuma
+        private void BtnYukle_Click(object? sender, EventArgs e)
+        {
+            using var dialog = new OpenFileDialog { Filter = "Sohbet dosyasý (*.json)|*.json" };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            try
+            {
+                var kayit = SohbetDosyasi.Yukle(dialog.FileName);
+                servis.GecmisiYukle(kayit.Mesajlar);
+                if (!string.IsNullOrEmpty(kayit.Model)) cmbModel.Text = kayit.Model;
+                txtSistem.Text = kayit.SistemTalimati ?? "";
+
+                rtbSohbet.Clear();
+                foreach (var m in servis.Gecmis)
+                {
+                    if (m.Rol == "user") KullaniciMesajiEkle(m.Icerik);
+                    else BotMesajiEkle(MetinDuzenleyici.MarkdownTemizle(m.Icerik));
+                }
+                DurumYaz($"Sohbet yüklendi · {servis.Gecmis.Count} mesaj · bot önceki konuþmayý hatýrlýyor");
+            }
+            catch (ChatHatasi ex)
+            {
+                MessageBox.Show(ex.Message, "Chatbot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+
+
 
         private void KullaniciMesajiEkle(string metin) => SohbeteYaz("Sen", metin, Color.SteelBlue);
         private void BotMesajiEkle(string metin) => SohbeteYaz("Bot", metin, Color.SeaGreen);
