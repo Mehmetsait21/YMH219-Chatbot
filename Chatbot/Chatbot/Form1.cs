@@ -2,9 +2,133 @@ namespace Chatbot
 {
     public partial class Form1 : Form
     {
+        private readonly ChatServisi servis = new();
+        private CancellationTokenSource? iptalKaynagi;
+        private readonly Font kalinYazi;
+
         public Form1()
         {
             InitializeComponent();
+            kalinYazi = new Font(rtbSohbet.Font, FontStyle.Bold);
+
+            // Olaylar burada baðlanýr (tasarýmcýda çift týklanmaz)
+            btnGonder.Click += async (s, e) => await GonderAsync();
+            btnIptal.Click += (s, e) => iptalKaynagi?.Cancel();
+            btnTemizle.Click += BtnTemizle_Click;
+            txtMesaj.KeyDown += TxtMesaj_KeyDown;
+            FormClosing += (s, e) => iptalKaynagi?.Cancel();
+
+            BotMesajiEkle("Merhaba! Ben ders asistaný botuyum. Sorunu yaz ve Enter'a bas. (Shift+Enter: yeni satýr)");
         }
+
+        private async void TxtMesaj_KeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter && !e.Shift)
+            {
+                e.SuppressKeyPress = true;   // kutuya yeni satýr eklenmesin
+                await GonderAsync();
+            }
+        }
+
+        private async Task GonderAsync()
+        {
+            if (iptalKaynagi != null) return;   // önceki istek hâlâ sürüyor
+
+            string metin = txtMesaj.Text.Trim();
+            if (metin.Length == 0)
+            {
+                DurumYaz("Lütfen bir mesaj yazýn.");
+                txtMesaj.Focus();
+                return;
+            }
+
+            // Arayüzdeki ayarlar servise aktarýlýr
+            servis.SunucuAdresi = txtSunucu.Text;
+            servis.Model = cmbModel.Text.Trim();
+            servis.SistemTalimati = txtSistem.Text;
+
+            KullaniciMesajiEkle(metin);
+            txtMesaj.Clear();
+            iptalKaynagi = new CancellationTokenSource();
+            MesgulAyarla(true);
+            var sure = System.Diagnostics.Stopwatch.StartNew();
+
+            try
+            {
+                string yanit = await servis.GonderAsync(metin, iptalKaynagi.Token);
+                BotMesajiEkle(yanit);
+                DurumYaz($"Cevap {sure.Elapsed.TotalSeconds:F1} sn'de geldi · Geçmiþte {servis.Gecmis.Count} mesaj var");
+            }
+            catch (ChatHatasi ex)
+            {
+                HataMesajiEkle(ex.Message);
+                txtMesaj.Text = metin;   // kullanýcýnýn mesajý kaybolmasýn
+                DurumYaz("Hata: " + ex.Message);
+                MessageBox.Show(ex.Message, "Chatbot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (OperationCanceledException)
+            {
+                if (IsDisposed) return;   // form kapanýrken iptal edildiyse
+                HataMesajiEkle("Ýstek iptal edildi.");
+                txtMesaj.Text = metin;
+                DurumYaz("Ýstek iptal edildi.");
+            }
+            finally
+            {
+                iptalKaynagi.Dispose();
+                iptalKaynagi = null;
+                if (!IsDisposed)
+                {
+                    MesgulAyarla(false);
+                    txtMesaj.Focus();
+                }
+            }
+        }
+        private void BtnTemizle_Click(object? sender, EventArgs e)
+        {
+            var onay = MessageBox.Show("Konuþma geçmiþi silinsin mi? Bot önceki mesajlarý unutacak.",
+                "Geçmiþi Temizle", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (onay != DialogResult.Yes) return;
+
+            servis.GecmisiTemizle();
+            rtbSohbet.Clear();
+            DurumYaz("Geçmiþ temizlendi, yeni sohbet baþladý.");
+        }
+
+        private void KullaniciMesajiEkle(string metin) => SohbeteYaz("Sen", metin, Color.SteelBlue);
+        private void BotMesajiEkle(string metin) => SohbeteYaz("Bot", metin, Color.SeaGreen);
+        private void HataMesajiEkle(string metin) => SohbeteYaz("Sistem", metin, Color.Firebrick);
+
+        // Mesajý gönderen adý renkli ve kalýn, içeriði normal yazý ile ekler
+        private void SohbeteYaz(string kimden, string metin, Color renk)
+        {
+            rtbSohbet.SelectionStart = rtbSohbet.TextLength;
+            rtbSohbet.SelectionLength = 0;
+            rtbSohbet.SelectionColor = renk;
+            rtbSohbet.SelectionFont = kalinYazi;
+            rtbSohbet.AppendText($"{kimden} ({DateTime.Now:HH:mm}):{Environment.NewLine}");
+
+            rtbSohbet.SelectionColor = rtbSohbet.ForeColor;
+            rtbSohbet.SelectionFont = rtbSohbet.Font;
+            rtbSohbet.AppendText(metin + Environment.NewLine + Environment.NewLine);
+            rtbSohbet.ScrollToCaret();
+        }
+
+        private void MesgulAyarla(bool mesgul)
+        {
+            btnGonder.Enabled = !mesgul;
+            btnIptal.Enabled = mesgul;
+            prgBekleme.Visible = mesgul;
+            txtSunucu.Enabled = !mesgul;
+            cmbModel.Enabled = !mesgul;
+            btnModelleriYenile.Enabled = !mesgul;
+            txtSistem.Enabled = !mesgul;
+            btnTemizle.Enabled = !mesgul;
+            btnKaydet.Enabled = !mesgul;
+            btnYukle.Enabled = !mesgul;
+            if (mesgul) DurumYaz("Bot düþünüyor...");
+        }
+
+        private void DurumYaz(string metin) => lblDurum.Text = metin;
     }
 }
