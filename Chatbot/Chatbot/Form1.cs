@@ -46,6 +46,19 @@ namespace Chatbot
                 txtMesaj.Focus();
                 return;
             }
+            // Komut: "/temizle" yazýlýrsa geçmiþ onay sorulmadan temizlenir
+            if (metin.Equals("/temizle", StringComparison.OrdinalIgnoreCase))
+            {
+                txtMesaj.Clear();
+                servis.GecmisiTemizle();
+                rtbSohbet.Clear();
+                BotMesajiEkle("Geçmiþ temizlendi. Yeni bir sohbete baþlayabiliriz.");
+                DurumYaz("Geçmiþ /temizle komutuyla temizlendi.");
+                return;
+            }
+
+
+
 
             // Arayüzdeki ayarlar servise aktarýlýr
             servis.SunucuAdresi = txtSunucu.Text;
